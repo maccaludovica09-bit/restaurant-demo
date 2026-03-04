@@ -1,0 +1,823 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2822
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\paperw11900\paperh16840\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 import \{ useState, useEffect, useRef, useCallback \} from "react";\
+\
+/* \uc0\u9472 \u9472 \u9472  QR Code SVG \u9472 \u9472 \u9472  */\
+const QRCode = (\{ value, size = 120 \}) => \{\
+  const modules = [];\
+  const seed = value.split("").reduce((a, c) => a + c.charCodeAt(0), 0);\
+  const grid = 21, cellSize = size / grid;\
+  for (let r = 0; r < grid; r++) \{\
+    for (let c = 0; c < grid; c++) \{\
+      const fp = (r < 7 && c < 7) || (r < 7 && c >= 14) || (r >= 14 && c < 7);\
+      const inner = (r >= 2 && r <= 4 && c >= 2 && c <= 4) || (r >= 2 && r <= 4 && c >= 16 && c <= 18) || (r >= 16 && r <= 18 && c >= 2 && c <= 4);\
+      const border = fp && (r === 0 || r === 6 || c === 0 || c === 6 || r === 14 || r === 20 || c === 14 || c === 20);\
+      const hash = ((seed * (r * grid + c + 1) * 31) % 100);\
+      if (border || inner || (!fp && hash < 45)) \{\
+        modules.push(<rect key=\{`$\{r\}-$\{c\}`\} x=\{c * cellSize\} y=\{r * cellSize\} width=\{cellSize\} height=\{cellSize\} fill="#111" rx=\{1\} />);\
+      \}\
+    \}\
+  \}\
+  return <svg width=\{size\} height=\{size\} viewBox=\{`0 0 $\{size\} $\{size\}`\}><rect width=\{size\} height=\{size\} fill="#FFFDF9" rx=\{4\} />\{modules\}</svg>;\
+\};\
+\
+/* \uc0\u9472 \u9472 \u9472  Color Picker for photos \u9472 \u9472 \u9472  */\
+const photoGradients = [\
+  "linear-gradient(135deg, #D4A574, #C4A265)", "linear-gradient(135deg, #8B6914, #C4A265)",\
+  "linear-gradient(135deg, #A0522D, #D2691E)", "linear-gradient(135deg, #CD853F, #DEB887)",\
+  "linear-gradient(135deg, #B8860B, #DAA520)", "linear-gradient(135deg, #D2B48C, #C4A265)",\
+  "linear-gradient(135deg, #1a1a1a, #333)", "linear-gradient(135deg, #2c1810, #4a2c20)",\
+  "linear-gradient(135deg, #1a1a2e, #16213e)", "linear-gradient(135deg, #3c2415, #5a3a28)",\
+  "linear-gradient(135deg, #C4A265, #e6c97a)", "linear-gradient(135deg, #722F37, #8B0000)",\
+  "linear-gradient(135deg, #556B2F, #6B8E23)", "linear-gradient(135deg, #DAA520, #B8860B)",\
+  "linear-gradient(135deg, #C4A265, #111)", "linear-gradient(135deg, #2c1810, #C4A265)",\
+  "linear-gradient(135deg, #4a6741, #8fbc8f)", "linear-gradient(135deg, #8B4513, #CD853F)",\
+];\
+\
+/* \uc0\u9472 \u9472 \u9472  SVG Icons \u9472 \u9472 \u9472  */\
+const I = \{\
+  Home: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>,\
+  Menu: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>,\
+  Cam: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>,\
+  Cal: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,\
+  Pin: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>,\
+  QR: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="4" height="4" rx="1"/><line x1="21" y1="14" x2="21" y2="21"/><line x1="14" y1="21" x2="21" y2="21"/></svg>,\
+  Gear: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>,\
+  Star: () => <svg width="14" height="14" viewBox="0 0 24 24" fill="#C4A265" stroke="#C4A265" strokeWidth="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,\
+  Clock: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,\
+  Phone: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>,\
+  Mail: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>,\
+  IG: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>,\
+  FB: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg>,\
+  Right: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>,\
+  Lock: () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>,\
+  Plus: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,\
+  Trash: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>,\
+  Edit: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,\
+  Back: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>,\
+  Check: () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,\
+  X: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,\
+  Wine: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2h8l-1 9a5 5 0 01-10 0L8 2z"/><path d="M12 15v7"/><path d="M8 22h8"/></svg>,\
+  Img: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>,\
+  Save: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>,\
+  Users: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>,\
+  Eye: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>,\
+\};\
+\
+/* \uc0\u9472 \u9472 \u9472  Initial Data \u9472 \u9472 \u9472  */\
+const initMenu = \{\
+  "Antipasti": [\
+    \{ id: 1, name: "Burrata Affumicata", desc: "Burrata di Andria affumicata, pomodorini confit, pesto di basilico fresco", price: "16", photo: "linear-gradient(135deg, #D4A574, #C4A265)" \},\
+    \{ id: 2, name: "Carpaccio di Manzo", desc: "Fassona piemontese, rucola selvatica, scaglie di Parmigiano 36 mesi", price: "18", photo: "linear-gradient(135deg, #A0522D, #D2691E)" \},\
+    \{ id: 3, name: "Tartare di Tonno", desc: "Tonno rosso del Mediterraneo, avocado, sesamo nero, salsa ponzu", price: "22", photo: "linear-gradient(135deg, #8B6914, #C4A265)" \},\
+    \{ id: 4, name: "Vitello Tonnato", desc: "Girello di vitello, salsa tonnata tradizionale, capperi di Pantelleria", price: "17", photo: "linear-gradient(135deg, #CD853F, #DEB887)" \},\
+    \{ id: 5, name: "Polpo alla Griglia", desc: "Polpo verace, crema di patate, paprika affumicata, olive taggiasche", price: "19", photo: "linear-gradient(135deg, #B8860B, #DAA520)" \},\
+  ],\
+  "Primi": [\
+    \{ id: 6, name: "Rigatoni al Rag\'f9", desc: "Rag\'f9 napoletano cotto 8 ore, pecorino romano DOP, basilico", price: "18", photo: "linear-gradient(135deg, #A0522D, #D2691E)" \},\
+    \{ id: 7, name: "Cacio e Pepe", desc: "Tonnarelli freschi, Pecorino Romano DOP, pepe di Sarawak", price: "16", photo: "linear-gradient(135deg, #DAA520, #B8860B)" \},\
+    \{ id: 8, name: "Risotto allo Zafferano", desc: "Carnaroli, zafferano di Navelli, midollo di vitello, oro alimentare", price: "24", photo: "linear-gradient(135deg, #8B6914, #C4A265)" \},\
+    \{ id: 9, name: "Paccheri all'Amatriciana", desc: "Guanciale croccante, pomodoro San Marzano DOP, pecorino", price: "17", photo: "linear-gradient(135deg, #D2B48C, #C4A265)" \},\
+    \{ id: 10, name: "Tagliatelle al Tartufo", desc: "Pasta fresca all'uovo, tartufo nero pregiato, burro di malga", price: "28", photo: "linear-gradient(135deg, #3c2415, #5a3a28)" \},\
+  ],\
+  "Secondi": [\
+    \{ id: 11, name: "Branzino al Forno", desc: "Branzino selvaggio, limone di Amalfi, erbe mediterranee, olio EVO", price: "32", photo: "linear-gradient(135deg, #D4A574, #C4A265)" \},\
+    \{ id: 12, name: "Filetto di Manzo", desc: "Fassona piemontese 300g, riduzione al Barolo, verdure di stagione", price: "38", photo: "linear-gradient(135deg, #722F37, #8B0000)" \},\
+    \{ id: 13, name: "Ossobuco alla Milanese", desc: "Ossobuco tradizionale, gremolada, risotto giallo", price: "34", photo: "linear-gradient(135deg, #A0522D, #D2691E)" \},\
+    \{ id: 14, name: "Tagliata di Wagyu", desc: "Wagyu A5 200g, rucola selvatica, aceto balsamico 25 anni", price: "52", photo: "linear-gradient(135deg, #8B4513, #CD853F)" \},\
+  ],\
+  "Contorni": [\
+    \{ id: 15, name: "Verdure Grigliate", desc: "Zucchine, melanzane, peperoni, olio EVO al rosmarino", price: "9", photo: "linear-gradient(135deg, #556B2F, #6B8E23)" \},\
+    \{ id: 16, name: "Patate al Forno", desc: "Patate novelle, aglio, rosmarino fresco", price: "8", photo: "linear-gradient(135deg, #DAA520, #B8860B)" \},\
+    \{ id: 17, name: "Insalata Mista", desc: "Misticanza, pomodorini, vinaigrette agrumata", price: "7", photo: "linear-gradient(135deg, #4a6741, #8fbc8f)" \},\
+  ],\
+  "Dolci": [\
+    \{ id: 18, name: "Tiramis\'f9 Classico", desc: "Mascarpone, savoiardi, caff\'e8 espresso, cacao Valrhona", price: "12", photo: "linear-gradient(135deg, #CD853F, #DEB887)" \},\
+    \{ id: 19, name: "Panna Cotta", desc: "Vaniglia del Madagascar, coulis di frutti di bosco", price: "10", photo: "linear-gradient(135deg, #D4A574, #C4A265)" \},\
+    \{ id: 20, name: "Cannolo Siciliano", desc: "Ricotta di pecora, pistacchio di Bronte, scorza d'arancia candita", price: "11", photo: "linear-gradient(135deg, #B8860B, #DAA520)" \},\
+    \{ id: 21, name: "Semifreddo al Limone", desc: "Limoni di Sorrento, meringhe croccanti, menta fresca", price: "13", photo: "linear-gradient(135deg, #DAA520, #e6c97a)" \},\
+  ],\
+  "Bevande": [\
+    \{ id: 22, name: "Barolo DOCG 2018", desc: "Piemonte \'97 Nebbiolo, strutturato ed elegante", price: "85", photo: "linear-gradient(135deg, #722F37, #8B0000)" \},\
+    \{ id: 23, name: "Chianti Classico 2020", desc: "Toscana \'97 Sangiovese, fruttato e armonico", price: "45", photo: "linear-gradient(135deg, #722F37, #A0522D)" \},\
+    \{ id: 24, name: "Gavi di Gavi 2022", desc: "Piemonte \'97 Cortese, fresco e minerale", price: "38", photo: "linear-gradient(135deg, #DAA520, #e6c97a)" \},\
+    \{ id: 25, name: "Franciacorta Brut", desc: "Lombardia \'97 Elegante, perlage fine", price: "55", photo: "linear-gradient(135deg, #C4A265, #e6c97a)" \},\
+    \{ id: 26, name: "Negroni AURA", desc: "Gin artigianale, Campari, Vermouth rosso, twist di arancia", price: "14", photo: "linear-gradient(135deg, #A0522D, #D2691E)" \},\
+    \{ id: 27, name: "Spritz Mediterraneo", desc: "Aperol, Prosecco, soda, olive e rosmarino", price: "12", photo: "linear-gradient(135deg, #D4A574, #C4A265)" \},\
+    \{ id: 28, name: "Limonata della Casa", desc: "Limoni di Sorrento, menta, miele italiano", price: "7", photo: "linear-gradient(135deg, #DAA520, #B8860B)" \},\
+  ],\
+\};\
+\
+const initGallery = [\
+  \{ id: 1, cat: "Piatti", gradient: "linear-gradient(135deg, #D4A574, #C4A265)", label: "Burrata Affumicata" \},\
+  \{ id: 2, cat: "Piatti", gradient: "linear-gradient(135deg, #8B6914, #C4A265)", label: "Risotto allo Zafferano" \},\
+  \{ id: 3, cat: "Piatti", gradient: "linear-gradient(135deg, #A0522D, #D2691E)", label: "Tagliata di Wagyu" \},\
+  \{ id: 4, cat: "Piatti", gradient: "linear-gradient(135deg, #CD853F, #DEB887)", label: "Tiramis\'f9 Classico" \},\
+  \{ id: 5, cat: "Piatti", gradient: "linear-gradient(135deg, #B8860B, #DAA520)", label: "Tartare di Tonno" \},\
+  \{ id: 6, cat: "Piatti", gradient: "linear-gradient(135deg, #D2B48C, #C4A265)", label: "Paccheri all'Amatriciana" \},\
+  \{ id: 7, cat: "Ambiente", gradient: "linear-gradient(135deg, #1a1a1a, #333)", label: "Sala Principale" \},\
+  \{ id: 8, cat: "Ambiente", gradient: "linear-gradient(135deg, #2c1810, #4a2c20)", label: "Angolo Romantico" \},\
+  \{ id: 9, cat: "Ambiente", gradient: "linear-gradient(135deg, #1a1a2e, #16213e)", label: "Terrazza Esterna" \},\
+  \{ id: 10, cat: "Ambiente", gradient: "linear-gradient(135deg, #3c2415, #5a3a28)", label: "Cantina Privata" \},\
+  \{ id: 11, cat: "Dettagli", gradient: "linear-gradient(135deg, #C4A265, #e6c97a)", label: "Mise en Place" \},\
+  \{ id: 12, cat: "Dettagli", gradient: "linear-gradient(135deg, #722F37, #8B0000)", label: "Selezione Vini" \},\
+  \{ id: 13, cat: "Dettagli", gradient: "linear-gradient(135deg, #556B2F, #6B8E23)", label: "Erbe Fresche" \},\
+  \{ id: 14, cat: "Dettagli", gradient: "linear-gradient(135deg, #DAA520, #B8860B)", label: "Pasta Artigianale" \},\
+  \{ id: 15, cat: "Eventi", gradient: "linear-gradient(135deg, #C4A265, #111)", label: "Cena di Gala" \},\
+  \{ id: 16, cat: "Eventi", gradient: "linear-gradient(135deg, #2c1810, #C4A265)", label: "Degustazione Vini" \},\
+];\
+\
+const initReservations = [\
+  \{ id: 1, name: "Marco Bianchi", date: "2026-03-05", time: "20:00", guests: 4, email: "marco@email.com", phone: "+39 333 111 2222", notes: "", status: "confermata" \},\
+  \{ id: 2, name: "Laura Verdi", date: "2026-03-05", time: "20:30", guests: 2, email: "laura@email.com", phone: "+39 333 222 3333", notes: "Anniversario", status: "confermata" \},\
+  \{ id: 3, name: "Giuseppe Rossi", date: "2026-03-05", time: "21:00", guests: 6, email: "giuseppe@email.com", phone: "+39 333 333 4444", notes: "Allergia glutine", status: "in attesa" \},\
+  \{ id: 4, name: "Francesca Neri", date: "2026-03-06", time: "19:30", guests: 3, email: "francesca@email.com", phone: "+39 333 444 5555", notes: "", status: "confermata" \},\
+  \{ id: 5, name: "Roberto Conti", date: "2026-03-06", time: "20:00", guests: 2, email: "roberto@email.com", phone: "+39 333 555 6666", notes: "Tavolo esterno", status: "in attesa" \},\
+];\
+\
+/* \uc0\u9472 \u9472 \u9472  Constants \u9472 \u9472 \u9472  */\
+const G = "#C4A265", BK = "#111111", CR = "#FFFDF9", BD = "#E8E0D0";\
+const galCats = ["Piatti", "Ambiente", "Dettagli", "Eventi"];\
+\
+/* \uc0\u9472 \u9472 \u9472  Modal Component \u9472 \u9472 \u9472  */\
+const Modal = (\{ title, onClose, children \}) => (\
+  <div style=\{\{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" \}\} onClick=\{onClose\}>\
+    <div style=\{\{ background: CR, borderRadius: "16px 16px 0 0", width: "100%", maxWidth: 430, maxHeight: "85vh", overflow: "auto", padding: 0 \}\} onClick=\{e => e.stopPropagation()\}>\
+      <div style=\{\{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px", borderBottom: `1px solid $\{BD\}`, position: "sticky", top: 0, background: CR, zIndex: 1 \}\}>\
+        <span style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, fontWeight: 600, color: BK \}\}>\{title\}</span>\
+        <button style=\{\{ background: "none", border: "none", cursor: "pointer", color: "#888", padding: 4 \}\} onClick=\{onClose\}><I.X /></button>\
+      </div>\
+      <div style=\{\{ padding: 20 \}\}>\{children\}</div>\
+    </div>\
+  </div>\
+);\
+\
+/* \uc0\u9472 \u9472 \u9472  Photo Picker Component \u9472 \u9472 \u9472  */\
+const PhotoPicker = (\{ current, onSelect \}) => (\
+  <div>\
+    <div style=\{\{ fontSize: 11, color: "#666", textTransform: "uppercase", letterSpacing: 1, fontWeight: 600, marginBottom: 10 \}\}>Scegli Foto / Colore</div>\
+    <div style=\{\{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 \}\}>\
+      \{photoGradients.map((grad, i) => (\
+        <div key=\{i\} onClick=\{() => onSelect(grad)\} style=\{\{ aspectRatio: "1", borderRadius: 6, background: grad, cursor: "pointer", border: current === grad ? `3px solid $\{G\}` : "3px solid transparent", position: "relative", overflow: "hidden" \}\}>\
+          <div style=\{\{ position: "absolute", inset: 0, background: "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2), transparent 60%)" \}\} />\
+          \{current === grad && <div style=\{\{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.3)" \}\}><I.Check /></div>\}\
+        </div>\
+      ))\}\
+    </div>\
+  </div>\
+);\
+\
+/* \uc0\u9472 \u9472 \u9472  MAIN COMPONENT \u9472 \u9472 \u9472  */\
+export default function AuraRestaurant() \{\
+  const [page, setPage] = useState("home");\
+  const [menuCat, setMenuCat] = useState("Antipasti");\
+  const [galleryCat, setGalleryCat] = useState("Tutti");\
+  const [lightbox, setLightbox] = useState(null);\
+  const [adminLogged, setAdminLogged] = useState(false);\
+  const [adminPage, setAdminPage] = useState("dashboard");\
+  const [adminPin, setAdminPin] = useState("");\
+  const [bookingSuccess, setBookingSuccess] = useState(false);\
+\
+  // Editable state\
+  const [menu, setMenu] = useState(initMenu);\
+  const [gallery, setGallery] = useState(initGallery);\
+  const [reservations, setReservations] = useState(initReservations);\
+\
+  // Modal state\
+  const [modal, setModal] = useState(null); // \{type, data\}\
+  const [editForm, setEditForm] = useState(\{\});\
+\
+  const scrollRef = useRef(null);\
+  const nextId = useRef(100);\
+  const getId = () => nextId.current++;\
+\
+  useEffect(() => \{ if (scrollRef.current) scrollRef.current.scrollTop = 0; \}, [page, menuCat, galleryCat, adminPage]);\
+\
+  // \uc0\u9472 \u9472 \u9472  Styles \u9472 \u9472 \u9472 \
+  const st = \{\
+    app: \{ width: "100%", maxWidth: 430, margin: "0 auto", minHeight: "100vh", background: CR, fontFamily: "'Lato','Helvetica Neue',Arial,sans-serif", display: "flex", flexDirection: "column", position: "relative", overflow: "hidden", boxShadow: "0 0 60px rgba(0,0,0,0.15)" \},\
+    hdr: \{ background: BK, padding: "14px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: `1px solid $\{G\}` \},\
+    logo: \{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 22, fontWeight: 700, color: G, letterSpacing: 3, cursor: "pointer" \},\
+    content: \{ flex: 1, overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch" \},\
+    nav: \{ display: "flex", justifyContent: "space-around", background: BK, borderTop: `1px solid rgba(196,162,101,0.3)`, padding: "8px 0 12px" \},\
+    navBtn: (a) => (\{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, background: "none", border: "none", color: a ? G : "#666", cursor: "pointer", fontSize: 10, letterSpacing: 0.5, padding: "4px 8px" \}),\
+    title: \{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 26, fontWeight: 700, color: BK, letterSpacing: 1 \},\
+    divider: \{ width: 40, height: 2, background: `linear-gradient(90deg, transparent, $\{G\}, transparent)`, margin: "8px 0 16px" \},\
+    btn: (f) => (\{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, background: f ? G : "transparent", color: f ? BK : G, padding: "14px 32px", border: `1.5px solid $\{G\}`, borderRadius: 2, fontFamily: "'Playfair Display','Georgia',serif", fontSize: 13, fontWeight: 600, letterSpacing: 2, textTransform: "uppercase", cursor: "pointer", width: "100%" \}),\
+    btnSm: (f, c) => (\{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, background: f ? (c || G) : "transparent", color: f ? (c === "#E07A5F" ? "#fff" : BK) : (c || G), padding: "10px 16px", border: `1.5px solid $\{c || G\}`, borderRadius: 2, fontSize: 11, fontWeight: 600, letterSpacing: 1, textTransform: "uppercase", cursor: "pointer" \}),\
+    input: \{ width: "100%", padding: "13px 16px", border: `1px solid $\{BD\}`, background: CR, color: BK, fontSize: 14, borderRadius: 2, outline: "none", fontFamily: "inherit", boxSizing: "border-box" \},\
+    card: \{ background: "#fff", border: `1px solid $\{BD\}`, borderRadius: 2, overflow: "hidden" \},\
+    tag: (a) => (\{ padding: "8px 18px", borderRadius: 20, border: `1px solid $\{a ? G : BD\}`, background: a ? G : "transparent", color: a ? BK : "#888", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", letterSpacing: 0.5 \}),\
+    label: \{ fontSize: 11, color: "#666", textTransform: "uppercase", letterSpacing: 1, fontWeight: 600, display: "block", marginBottom: 8 \},\
+    photoBox: (grad, sz) => (\{ width: sz || 60, height: sz || 60, borderRadius: 4, background: grad, flexShrink: 0, position: "relative", overflow: "hidden" \}),\
+    photoOverlay: \{ position: "absolute", inset: 0, background: "radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2), transparent 60%)" \},\
+  \};\
+\
+  // \uc0\u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552  PAGES \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \
+\
+  // \uc0\u9472 \u9472 \u9472  HOME \u9472 \u9472 \u9472 \
+  const HomePage = () => (\
+    <div>\
+      <div style=\{\{ background: `linear-gradient(135deg, $\{BK\} 0%, #1a1a1a 100%)`, padding: "50px 24px 40px", textAlign: "center", position: "relative", overflow: "hidden" \}\}>\
+        <div style=\{\{ position: "absolute", top: "-50%", right: "-50%", width: "200%", height: "200%", background: "radial-gradient(circle, rgba(196,162,101,0.08) 0%, transparent 70%)" \}\} />\
+        <div style=\{\{ position: "relative", zIndex: 2 \}\}>\
+          <div style=\{\{ fontSize: 11, color: "#888", letterSpacing: 4, textTransform: "uppercase", marginBottom: 16 \}\}>Ristorante</div>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 56, fontWeight: 800, color: G, letterSpacing: 5, lineHeight: 1, marginBottom: 8, textShadow: "0 4px 20px rgba(196,162,101,0.3)" \}\}>AURA</div>\
+          <div style=\{\{ ...st.divider, margin: "16px auto" \}\} />\
+          <div style=\{\{ fontSize: 13, color: "#B8B0A2", letterSpacing: 3, textTransform: "uppercase", marginBottom: 32, fontWeight: 300 \}\}>Cucina Italiana Contemporanea</div>\
+          <button style=\{st.btn(true)\} onClick=\{() => setPage("prenota")\}>Prenota il Tuo Tavolo</button>\
+        </div>\
+      </div>\
+      \{/* Quick Info */\}\
+      <div style=\{\{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 1, background: BD \}\}>\
+        \{[\{ l: "Valutazione", v: "4.9", icon: <I.Star /> \}, \{ l: "Aperto Ora", v: "11:30", icon: <I.Clock /> \}, \{ l: "Prenota", v: "Oggi", icon: <I.Cal /> \}].map((x, i) => (\
+          <div key=\{i\} style=\{\{ background: "#fff", padding: "16px 8px", textAlign: "center" \}\}>\
+            <div style=\{\{ display: "flex", justifyContent: "center", marginBottom: 6, color: G \}\}>\{x.icon\}</div>\
+            <div style=\{\{ fontSize: 10, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 4 \}\}>\{x.l\}</div>\
+            <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 16, color: G, fontWeight: 600 \}\}>\{x.v\}</div>\
+          </div>\
+        ))\}\
+      </div>\
+      \{/* Filosofia */\}\
+      <div style=\{\{ padding: "36px 24px" \}\}>\
+        <div style=\{st.title\}>La Nostra Filosofia</div>\
+        <div style=\{st.divider\} />\
+        <p style=\{\{ fontSize: 14, color: "#666", lineHeight: 1.7, marginBottom: 20 \}\}>Da AURA, ogni piatto racconta una storia. Celebriamo la tradizione italiana con un tocco contemporaneo, selezionando solo ingredienti di prima qualit\'e0.</p>\
+        <div style=\{\{ background: "linear-gradient(135deg, #D4A574, #C4A265)", borderRadius: 4, height: 180, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" \}\}>\
+          <div style=\{st.photoOverlay\} />\
+          <span style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, color: "#fff", letterSpacing: 3, textShadow: "0 2px 8px rgba(0,0,0,0.3)", zIndex: 1 \}\}>CHEF'S TABLE</span>\
+        </div>\
+      </div>\
+      \{/* Featured */\}\
+      <div style=\{\{ padding: "0 24px 36px" \}\}>\
+        <div style=\{st.title\}>Piatti in Evidenza</div>\
+        <div style=\{st.divider\} />\
+        \{[\{ name: "Risotto allo Zafferano", price: "24", cat: "Primi", grad: "linear-gradient(135deg, #8B6914, #C4A265)" \},\
+          \{ name: "Tagliata di Wagyu", price: "52", cat: "Secondi", grad: "linear-gradient(135deg, #A0522D, #D2691E)" \},\
+          \{ name: "Tiramis\'f9 Classico", price: "12", cat: "Dolci", grad: "linear-gradient(135deg, #CD853F, #DEB887)" \}\
+        ].map((d, i) => (\
+          <div key=\{i\} style=\{\{ ...st.card, display: "flex", marginBottom: 12, cursor: "pointer" \}\} onClick=\{() => \{ setPage("menu"); setMenuCat(d.cat); \}\}>\
+            <div style=\{st.photoBox(d.grad, 100)\}><div style=\{st.photoOverlay\} /></div>\
+            <div style=\{\{ padding: "14px 16px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" \}\}>\
+              <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 15, fontWeight: 600, color: BK, marginBottom: 4 \}\}>\{d.name\}</div>\
+              <div style=\{\{ fontSize: 14, fontWeight: 700, color: G \}\}>\'80\{d.price\}</div>\
+            </div>\
+            <div style=\{\{ display: "flex", alignItems: "center", paddingRight: 12, color: G \}\}><I.Right /></div>\
+          </div>\
+        ))\}\
+        <button style=\{\{ ...st.btn(false), marginTop: 8 \}\} onClick=\{() => setPage("menu")\}>Scopri il Menu Completo</button>\
+      </div>\
+      \{/* Testimonials */\}\
+      <div style=\{\{ background: BK, padding: "36px 24px" \}\}>\
+        <div style=\{\{ ...st.title, color: G, textAlign: "center" \}\}>I Nostri Ospiti</div>\
+        <div style=\{\{ ...st.divider, margin: "8px auto 24px" \}\} />\
+        \{[\{ t: "Un'esperienza culinaria indimenticabile. Il risotto allo zafferano \'e8 il migliore che abbia mai assaggiato.", a: "Sofia M." \},\
+          \{ t: "Atmosfera magica e servizio impeccabile. AURA \'e8 diventato il nostro ristorante preferito a Milano.", a: "Andrea R." \}\
+        ].map((r, i) => (\
+          <div key=\{i\} style=\{\{ border: "1px solid rgba(196,162,101,0.3)", borderRadius: 2, padding: 20, marginBottom: 16, borderLeft: `3px solid $\{G\}` \}\}>\
+            <div style=\{\{ display: "flex", gap: 2, marginBottom: 10 \}\}>\{Array(5).fill(0).map((_, j) => <I.Star key=\{j\} />)\}</div>\
+            <p style=\{\{ fontSize: 13, color: "#ccc", lineHeight: 1.6, fontStyle: "italic", marginBottom: 12 \}\}>"\{r.t\}"</p>\
+            <div style=\{\{ fontSize: 12, color: G, fontWeight: 600, letterSpacing: 1 \}\}>\'97 \{r.a\}</div>\
+          </div>\
+        ))\}\
+      </div>\
+      <div style=\{\{ padding: "36px 24px", textAlign: "center" \}\}>\
+        <div style=\{\{ color: G \}\}><I.Wine /></div>\
+        <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 20, color: BK, margin: "12px 0 8px" \}\}>Vivi l'Esperienza AURA</div>\
+        <p style=\{\{ fontSize: 13, color: "#888", marginBottom: 20, lineHeight: 1.6 \}\}>Prenota il tuo tavolo e lasciati trasportare dai sapori della tradizione italiana</p>\
+        <button style=\{st.btn(true)\} onClick=\{() => setPage("prenota")\}>Prenota Ora</button>\
+      </div>\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  MENU \u9472 \u9472 \u9472 \
+  const MenuPage = () => (\
+    <div>\
+      <div style=\{\{ background: BK, padding: 24, textAlign: "center" \}\}>\
+        <div style=\{\{ ...st.title, color: G \}\}>Il Nostro Menu</div>\
+        <div style=\{\{ ...st.divider, margin: "8px auto 0" \}\} />\
+      </div>\
+      <div style=\{\{ padding: "16px 16px 0", overflowX: "auto" \}\}>\
+        <div style=\{\{ display: "flex", gap: 8, paddingBottom: 16 \}\}>\
+          \{Object.keys(menu).map(c => <button key=\{c\} style=\{st.tag(menuCat === c)\} onClick=\{() => setMenuCat(c)\}>\{c\}</button>)\}\
+        </div>\
+      </div>\
+      <div style=\{\{ padding: "0 16px 24px", display: "flex", flexDirection: "column", gap: 12 \}\}>\
+        \{(menu[menuCat] || []).map((item, i) => (\
+          <div key=\{item.id\} style=\{\{ ...st.card, display: "flex", overflow: "hidden" \}\}>\
+            <div style=\{st.photoBox(item.photo, 80)\}><div style=\{st.photoOverlay\} /></div>\
+            <div style=\{\{ padding: "12px 16px", flex: 1 \}\}>\
+              <div style=\{\{ display: "flex", justifyContent: "space-between", marginBottom: 4 \}\}>\
+                <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 15, fontWeight: 600, color: BK \}\}>\{item.name\}</div>\
+                <div style=\{\{ fontSize: 15, fontWeight: 700, color: G, whiteSpace: "nowrap", marginLeft: 8 \}\}>\'80\{item.price\}</div>\
+              </div>\
+              <div style=\{\{ fontSize: 12, color: "#888", lineHeight: 1.5 \}\}>\{item.desc\}</div>\
+            </div>\
+          </div>\
+        ))\}\
+      </div>\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  GALLERY \u9472 \u9472 \u9472 \
+  const GalleryPage = () => \{\
+    const cats = ["Tutti", ...galCats];\
+    const filtered = galleryCat === "Tutti" ? gallery : gallery.filter(g => g.cat === galleryCat);\
+    return (\
+      <div>\
+        <div style=\{\{ background: BK, padding: 24, textAlign: "center" \}\}>\
+          <div style=\{\{ ...st.title, color: G \}\}>Galleria</div>\
+          <div style=\{\{ ...st.divider, margin: "8px auto 0" \}\} />\
+        </div>\
+        <div style=\{\{ padding: "16px 16px 0", overflowX: "auto" \}\}>\
+          <div style=\{\{ display: "flex", gap: 8, paddingBottom: 16 \}\}>\
+            \{cats.map(c => <button key=\{c\} style=\{st.tag(galleryCat === c)\} onClick=\{() => setGalleryCat(c)\}>\{c\}</button>)\}\
+          </div>\
+        </div>\
+        <div style=\{\{ padding: "0 12px 24px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 \}\}>\
+          \{filtered.map(item => (\
+            <div key=\{item.id\} style=\{\{ aspectRatio: "1", borderRadius: 3, overflow: "hidden", position: "relative", cursor: "pointer", border: `1px solid $\{BD\}` \}\} onClick=\{() => setLightbox(item)\}>\
+              <div style=\{\{ position: "absolute", inset: 0, background: item.gradient \}\} />\
+              <div style=\{st.photoOverlay\} />\
+              <div style=\{\{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "24px 10px 10px", background: "linear-gradient(transparent, rgba(0,0,0,0.7))" \}\}>\
+                <div style=\{\{ fontSize: 11, color: "#fff", fontWeight: 600 \}\}>\{item.label\}</div>\
+                <div style=\{\{ fontSize: 9, color: "rgba(255,255,255,0.6)", marginTop: 2, textTransform: "uppercase", letterSpacing: 1 \}\}>\{item.cat\}</div>\
+              </div>\
+            </div>\
+          ))\}\
+        </div>\
+        \{lightbox && (\
+          <div style=\{\{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.92)", zIndex: 100, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 24 \}\} onClick=\{() => setLightbox(null)\}>\
+            <div style=\{\{ width: "100%", maxWidth: 380, aspectRatio: "4/3", borderRadius: 4, position: "relative", overflow: "hidden", marginBottom: 20 \}\}>\
+              <div style=\{\{ position: "absolute", inset: 0, background: lightbox.gradient \}\} />\
+              <div style=\{st.photoOverlay\} />\
+            </div>\
+            <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 20, color: "#fff", marginBottom: 4 \}\}>\{lightbox.label\}</div>\
+            <div style=\{\{ fontSize: 12, color: G, letterSpacing: 2, textTransform: "uppercase" \}\}>\{lightbox.cat\}</div>\
+          </div>\
+        )\}\
+      </div>\
+    );\
+  \};\
+\
+  // \uc0\u9472 \u9472 \u9472  PRENOTA \u9472 \u9472 \u9472 \
+  const PrenotaPage = () => (\
+    <div>\
+      <div style=\{\{ background: BK, padding: 24, textAlign: "center" \}\}>\
+        <div style=\{\{ ...st.title, color: G \}\}>Prenota un Tavolo</div>\
+        <div style=\{\{ ...st.divider, margin: "8px auto 0" \}\} />\
+      </div>\
+      \{bookingSuccess ? (\
+        <div style=\{\{ padding: 40, textAlign: "center" \}\}>\
+          <div style=\{\{ width: 60, height: 60, borderRadius: "50%", background: G, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px", color: BK \}\}><I.Check /></div>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 22, color: BK, marginBottom: 8 \}\}>Prenotazione Confermata!</div>\
+          <p style=\{\{ fontSize: 13, color: "#888", lineHeight: 1.6, marginBottom: 24 \}\}>Riceverai una email di conferma. Ti aspettiamo!</p>\
+          <button style=\{st.btn(false)\} onClick=\{() => setBookingSuccess(false)\}>Nuova Prenotazione</button>\
+        </div>\
+      ) : (\
+        <div style=\{\{ padding: "24px 20px", display: "flex", flexDirection: "column", gap: 18 \}\}>\
+          <div><label style=\{st.label\}>Nome e Cognome</label><input style=\{st.input\} placeholder="Es. Marco Rossi" /></div>\
+          <div style=\{\{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 \}\}>\
+            <div><label style=\{st.label\}>Data</label><input type="date" style=\{st.input\} /></div>\
+            <div><label style=\{st.label\}>Ora</label><select style=\{st.input\}>\{["19:00","19:30","20:00","20:30","21:00","21:30","22:00"].map(t => <option key=\{t\}>\{t\}</option>)\}</select></div>\
+          </div>\
+          <div><label style=\{st.label\}>Numero Ospiti</label>\
+            <div style=\{\{ display: "flex", gap: 8 \}\}>\{[1,2,3,4,5,6,"7+"].map(n => <button key=\{n\} style=\{\{ flex: 1, padding: "12px 0", border: `1px solid $\{BD\}`, borderRadius: 2, background: "transparent", color: "#666", fontSize: 14, cursor: "pointer", fontWeight: 600 \}\}>\{n\}</button>)\}</div>\
+          </div>\
+          <div><label style=\{st.label\}>Email</label><input type="email" style=\{st.input\} placeholder="email@esempio.com" /></div>\
+          <div><label style=\{st.label\}>Telefono</label><input type="tel" style=\{st.input\} placeholder="+39 333 123 4567" /></div>\
+          <div><label style=\{st.label\}>Note Speciali</label><textarea style=\{\{ ...st.input, minHeight: 80, resize: "vertical" \}\} placeholder="Allergie, intolleranze, occasioni speciali..." /></div>\
+          <button style=\{st.btn(true)\} onClick=\{() => setBookingSuccess(true)\}>Conferma Prenotazione</button>\
+          <div style=\{\{ padding: 16, border: `1px solid $\{BD\}`, borderRadius: 2, textAlign: "center" \}\}>\
+            <div style=\{\{ fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 \}\}>Oppure chiama</div>\
+            <div style=\{\{ fontSize: 18, fontWeight: 700, color: G, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 \}\}><I.Phone /> +39 02 3456 7890</div>\
+          </div>\
+        </div>\
+      )\}\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  CONTATTI \u9472 \u9472 \u9472 \
+  const ContattiPage = () => (\
+    <div>\
+      <div style=\{\{ background: BK, padding: 24, textAlign: "center" \}\}>\
+        <div style=\{\{ ...st.title, color: G \}\}>Contatti</div>\
+        <div style=\{\{ ...st.divider, margin: "8px auto 0" \}\} />\
+      </div>\
+      <div style=\{\{ height: 180, background: "linear-gradient(135deg, #2c2c2c, #1a1a1a)", display: "flex", alignItems: "center", justifyContent: "center", position: "relative" \}\}>\
+        <div style=\{\{ position: "absolute", inset: 0, opacity: 0.1, background: "repeating-linear-gradient(0deg, transparent, transparent 20px, rgba(196,162,101,0.3) 20px, rgba(196,162,101,0.3) 21px), repeating-linear-gradient(90deg, transparent, transparent 20px, rgba(196,162,101,0.3) 20px, rgba(196,162,101,0.3) 21px)" \}\} />\
+        <div style=\{\{ textAlign: "center", zIndex: 1 \}\}>\
+          <div style=\{\{ color: G, marginBottom: 8 \}\}><I.Pin /></div>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 14, color: "#fff", letterSpacing: 1 \}\}>Via della Libert\'e0 42, Milano</div>\
+          <div style=\{\{ fontSize: 11, color: "#888", marginTop: 4 \}\}>Zona Duomo \'95 M1 Duomo \'95 M3 Missori</div>\
+        </div>\
+      </div>\
+      <div style=\{\{ padding: "24px 20px" \}\}>\
+        \{[\{ icon: <I.Pin />, l: "Indirizzo", v: "Via della Libert\'e0 42\\n20122 Milano (MI)" \}, \{ icon: <I.Phone />, l: "Telefono", v: "+39 02 3456 7890" \}, \{ icon: <I.Mail />, l: "Email", v: "info@aura-ristorante.it" \}].map((x, i) => (\
+          <div key=\{i\} style=\{\{ display: "flex", gap: 16, alignItems: "flex-start", borderLeft: `3px solid $\{G\}`, paddingLeft: 16, marginBottom: 20 \}\}>\
+            <div style=\{\{ color: G, marginTop: 2 \}\}>\{x.icon\}</div>\
+            <div>\
+              <div style=\{\{ fontSize: 10, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 4 \}\}>\{x.l\}</div>\
+              <div style=\{\{ fontSize: 14, color: BK, fontWeight: 500, whiteSpace: "pre-line" \}\}>\{x.v\}</div>\
+            </div>\
+          </div>\
+        ))\}\
+        <div style=\{\{ ...st.card, padding: 20, marginBottom: 24 \}\}>\
+          <div style=\{\{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 \}\}><I.Clock /><span style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 16, fontWeight: 600 \}\}>Orari</span></div>\
+          \{[\{ d: "Luned\'ec \'97 Gioved\'ec", h: "11:30 \'96 14:30 / 18:00 \'96 23:00" \}, \{ d: "Venerd\'ec \'97 Sabato", h: "11:30 \'96 14:30 / 18:00 \'96 00:00" \}, \{ d: "Domenica", h: "12:00 \'96 15:00 / 18:00 \'96 22:00" \}].map((r, i) => (\
+            <div key=\{i\} style=\{\{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: i < 2 ? `1px solid $\{BD\}` : "none" \}\}>\
+              <span style=\{\{ fontSize: 13, color: "#555", fontWeight: 500 \}\}>\{r.d\}</span>\
+              <span style=\{\{ fontSize: 12, color: G, fontWeight: 600 \}\}>\{r.h\}</span>\
+            </div>\
+          ))\}\
+        </div>\
+        <div style=\{\{ textAlign: "center", marginBottom: 24 \}\}>\
+          <div style=\{\{ fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 2, marginBottom: 16 \}\}>Seguici</div>\
+          <div style=\{\{ display: "flex", justifyContent: "center", gap: 12 \}\}>\
+            \{[\{ icon: <I.IG />, l: "@aura_milano" \}, \{ icon: <I.FB />, l: "AURA Milano" \}].map((s, i) => (\
+              <div key=\{i\} style=\{\{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", border: `1px solid $\{BD\}`, borderRadius: 2, color: "#555", fontSize: 12 \}\}><span style=\{\{ color: G \}\}>\{s.icon\}</span>\{s.l\}</div>\
+            ))\}\
+          </div>\
+        </div>\
+        <div style=\{\{ ...st.card, padding: 20 \}\}>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 16, fontWeight: 600, marginBottom: 4 \}\}>Scrivici</div>\
+          <div style=\{st.divider\} />\
+          <div style=\{\{ display: "flex", flexDirection: "column", gap: 14 \}\}>\
+            <input style=\{st.input\} placeholder="Nome" />\
+            <input style=\{st.input\} placeholder="Email" />\
+            <textarea style=\{\{ ...st.input, minHeight: 80 \}\} placeholder="Messaggio..." />\
+            <button style=\{st.btn(true)\}>Invia Messaggio</button>\
+          </div>\
+        </div>\
+      </div>\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  QR CODE \u9472 \u9472 \u9472 \
+  const QRPage = () => (\
+    <div>\
+      <div style=\{\{ background: BK, padding: 24, textAlign: "center" \}\}>\
+        <div style=\{\{ ...st.title, color: G \}\}>QR Code</div>\
+        <div style=\{\{ ...st.divider, margin: "8px auto 0" \}\} />\
+      </div>\
+      <div style=\{\{ padding: "32px 24px", textAlign: "center" \}\}>\
+        <p style=\{\{ fontSize: 13, color: "#888", marginBottom: 28, lineHeight: 1.6 \}\}>Scansiona il QR code per accedere al menu digitale, prenotare un tavolo o visitare il nostro sito.</p>\
+        \{[\{ l: "Menu Digitale", u: "https://aura-ristorante.it/menu" \}, \{ l: "Prenota Tavolo", u: "https://aura-ristorante.it/prenota" \}, \{ l: "Sito Web", u: "https://aura-ristorante.it" \}].map((q, i) => (\
+          <div key=\{i\} style=\{\{ ...st.card, padding: 24, textAlign: "center", marginBottom: 20 \}\}>\
+            <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 16, fontWeight: 600, color: BK, marginBottom: 16 \}\}>\{q.l\}</div>\
+            <div style=\{\{ display: "inline-block", padding: 12, background: "#fff", border: `2px solid $\{G\}`, borderRadius: 4 \}\}><QRCode value=\{q.u\} size=\{140\} /></div>\
+            <div style=\{\{ fontSize: 11, color: "#999", marginTop: 12, wordBreak: "break-all" \}\}>\{q.u\}</div>\
+          </div>\
+        ))\}\
+      </div>\
+    </div>\
+  );\
+\
+  // \uc0\u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552  ADMIN \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Login \u9472 \u9472 \u9472 \
+  const AdminLogin = () => (\
+    <div style=\{\{ padding: "60px 24px", textAlign: "center" \}\}>\
+      <div style=\{\{ width: 64, height: 64, borderRadius: "50%", background: BK, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 24px", color: G \}\}><I.Lock /></div>\
+      <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 22, color: BK, marginBottom: 8 \}\}>Area Riservata</div>\
+      <p style=\{\{ fontSize: 13, color: "#888", marginBottom: 32 \}\}>Accesso esclusivo proprietario</p>\
+      <input type="password" style=\{\{ ...st.input, textAlign: "center", fontSize: 24, letterSpacing: 8, maxWidth: 200, margin: "0 auto 16px" \}\} placeholder="PIN" value=\{adminPin\} onChange=\{e => setAdminPin(e.target.value)\} maxLength=\{4\} onKeyDown=\{e => \{ if (e.key === "Enter" && adminPin === "0000") setAdminLogged(true); \}\} />\
+      <br />\
+      <button style=\{\{ ...st.btn(true), maxWidth: 200 \}\} onClick=\{() => \{ if (adminPin === "0000") setAdminLogged(true); \}\}>Accedi</button>\
+      <div style=\{\{ fontSize: 11, color: "#bbb", marginTop: 16 \}\}>PIN demo: 0000</div>\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Dashboard \u9472 \u9472 \u9472 \
+  const AdminDash = () => \{\
+    const totalItems = Object.values(menu).reduce((a, b) => a + b.length, 0);\
+    return (\
+      <div>\
+        <div style=\{\{ background: BK, padding: "20px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" \}\}>\
+          <div>\
+            <div style=\{\{ fontSize: 11, color: "#888", letterSpacing: 1, textTransform: "uppercase" \}\}>Pannello Admin</div>\
+            <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 20, color: G \}\}>Dashboard</div>\
+          </div>\
+          <button style=\{\{ background: "none", border: `1px solid rgba(196,162,101,0.3)`, color: "#888", fontSize: 11, padding: "8px 14px", borderRadius: 2, cursor: "pointer" \}\} onClick=\{() => \{ setAdminLogged(false); setAdminPin(""); setPage("home"); \}\}>Esci</button>\
+        </div>\
+        <div style=\{\{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: "20px 16px" \}\}>\
+          \{[\{ l: "Prenotazioni", v: reservations.length, c: G \}, \{ l: "Coperti Previsti", v: reservations.reduce((a, r) => a + r.guests, 0), c: "#6B8E23" \}, \{ l: "In Attesa", v: reservations.filter(r => r.status === "in attesa").length, c: "#E07A5F" \}, \{ l: "Piatti nel Menu", v: totalItems, c: G \}].map((s, i) => (\
+            <div key=\{i\} style=\{\{ ...st.card, padding: 16, textAlign: "center" \}\}>\
+              <div style=\{\{ fontSize: 28, fontWeight: 700, color: s.c, fontFamily: "'Playfair Display','Georgia',serif" \}\}>\{s.v\}</div>\
+              <div style=\{\{ fontSize: 10, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginTop: 4 \}\}>\{s.l\}</div>\
+            </div>\
+          ))\}\
+        </div>\
+        <div style=\{\{ padding: "0 16px 20px", display: "flex", flexDirection: "column", gap: 10 \}\}>\
+          \{[\{ l: "Gestisci Prenotazioni", icon: <I.Cal />, t: "reservations" \},\
+            \{ l: "Gestisci Menu", icon: <I.Menu />, t: "menuEdit" \},\
+            \{ l: "Gestisci Galleria", icon: <I.Cam />, t: "galleryEdit" \},\
+            \{ l: "Gestisci Home", icon: <I.Home />, t: "homeEdit" \},\
+          ].map((item, i) => (\
+            <button key=\{i\} onClick=\{() => setAdminPage(item.t)\} style=\{\{ ...st.card, padding: "16px 20px", display: "flex", alignItems: "center", gap: 14, cursor: "pointer", background: "#fff", width: "100%", textAlign: "left" \}\}>\
+              <div style=\{\{ color: G \}\}>\{item.icon\}</div>\
+              <span style=\{\{ fontSize: 14, fontWeight: 500, color: BK, flex: 1 \}\}>\{item.l\}</span>\
+              <I.Right />\
+            </button>\
+          ))\}\
+        </div>\
+      </div>\
+    );\
+  \};\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Reservations \u9472 \u9472 \u9472 \
+  const AdminRes = () => \{\
+    const [viewRes, setViewRes] = useState(null);\
+    return (\
+      <div>\
+        <div style=\{\{ background: BK, padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 \}\}>\
+          <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer", display: "flex" \}\} onClick=\{() => setAdminPage("dashboard")\}><I.Back /></button>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, color: G, flex: 1 \}\}>Prenotazioni</div>\
+          <span style=\{\{ fontSize: 12, color: "#888" \}\}>\{reservations.length\} totali</span>\
+        </div>\
+        <div style=\{\{ padding: 16, display: "flex", flexDirection: "column", gap: 10 \}\}>\
+          \{reservations.map((r, i) => (\
+            <div key=\{r.id\} style=\{\{ ...st.card, padding: 16, borderLeft: `3px solid $\{r.status === "confermata" ? "#6B8E23" : "#E07A5F"\}` \}\}>\
+              <div style=\{\{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 \}\}>\
+                <div style=\{\{ fontWeight: 600, fontSize: 14, color: BK \}\}>\{r.name\}</div>\
+                <div style=\{\{ fontSize: 10, padding: "4px 10px", borderRadius: 10, background: r.status === "confermata" ? "rgba(107,142,35,0.1)" : "rgba(224,122,95,0.1)", color: r.status === "confermata" ? "#6B8E23" : "#E07A5F", fontWeight: 600, textTransform: "uppercase" \}\}>\{r.status\}</div>\
+              </div>\
+              <div style=\{\{ display: "flex", gap: 12, fontSize: 12, color: "#888", marginBottom: 10, flexWrap: "wrap" \}\}>\
+                <span>\{r.date\}</span><span>\{r.time\}</span><span>\{r.guests\} ospiti</span>\
+              </div>\
+              \{r.notes && <div style=\{\{ fontSize: 11, color: "#666", marginBottom: 10, padding: "6px 10px", background: "#f9f6f0", borderRadius: 2 \}\}>Note: \{r.notes\}</div>\}\
+              <div style=\{\{ display: "flex", gap: 8 \}\}>\
+                <button style=\{\{ ...st.btnSm(false), flex: 1 \}\} onClick=\{() => setViewRes(r)\}><I.Eye /> Dettagli</button>\
+                \{r.status === "in attesa" && (\
+                  <button style=\{\{ ...st.btnSm(true), flex: 1 \}\} onClick=\{() => \{ const u = [...reservations]; u[i] = \{ ...r, status: "confermata" \}; setReservations(u); \}\}><I.Check /> Conferma</button>\
+                )\}\
+                <button style=\{\{ ...st.btnSm(true, "#E07A5F"), flex: 0 \}\} onClick=\{() => setReservations(reservations.filter(x => x.id !== r.id))\}><I.Trash /></button>\
+              </div>\
+            </div>\
+          ))\}\
+          \{reservations.length === 0 && <div style=\{\{ textAlign: "center", padding: 40, color: "#999" \}\}>Nessuna prenotazione</div>\}\
+        </div>\
+        \{viewRes && (\
+          <Modal title="Dettagli Prenotazione" onClose=\{() => setViewRes(null)\}>\
+            \{[\{ l: "Nome", v: viewRes.name \}, \{ l: "Data", v: viewRes.date \}, \{ l: "Ora", v: viewRes.time \}, \{ l: "Ospiti", v: viewRes.guests \}, \{ l: "Email", v: viewRes.email \}, \{ l: "Telefono", v: viewRes.phone \}, \{ l: "Note", v: viewRes.notes || "\'97" \}, \{ l: "Stato", v: viewRes.status \}].map((x, i) => (\
+              <div key=\{i\} style=\{\{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid $\{BD\}` \}\}>\
+                <span style=\{\{ fontSize: 12, color: "#999", textTransform: "uppercase", letterSpacing: 1 \}\}>\{x.l\}</span>\
+                <span style=\{\{ fontSize: 14, color: BK, fontWeight: 500 \}\}>\{x.v\}</span>\
+              </div>\
+            ))\}\
+          </Modal>\
+        )\}\
+      </div>\
+    );\
+  \};\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Menu Edit (FULL CRUD) \u9472 \u9472 \u9472 \
+  const AdminMenuEdit = () => \{\
+    const [editCat, setEditCat] = useState("Antipasti");\
+    const [editing, setEditing] = useState(null); // null or item object\
+    const [adding, setAdding] = useState(false);\
+    const [form, setForm] = useState(\{ name: "", desc: "", price: "", photo: photoGradients[0] \});\
+\
+    const openEdit = (item) => \{ setForm(\{ name: item.name, desc: item.desc, price: item.price, photo: item.photo \}); setEditing(item); setAdding(false); \};\
+    const openAdd = () => \{ setForm(\{ name: "", desc: "", price: "", photo: photoGradients[0] \}); setAdding(true); setEditing(null); \};\
+\
+    const saveEdit = () => \{\
+      if (!form.name.trim()) return;\
+      const updated = \{ ...menu \};\
+      updated[editCat] = updated[editCat].map(item => item.id === editing.id ? \{ ...item, name: form.name, desc: form.desc, price: form.price, photo: form.photo \} : item);\
+      setMenu(updated);\
+      setEditing(null);\
+    \};\
+\
+    const saveAdd = () => \{\
+      if (!form.name.trim()) return;\
+      const updated = \{ ...menu \};\
+      updated[editCat] = [...(updated[editCat] || []), \{ id: getId(), name: form.name, desc: form.desc, price: form.price, photo: form.photo \}];\
+      setMenu(updated);\
+      setAdding(false);\
+    \};\
+\
+    const deleteItem = (id) => \{\
+      const updated = \{ ...menu \};\
+      updated[editCat] = updated[editCat].filter(item => item.id !== id);\
+      setMenu(updated);\
+    \};\
+\
+    const formUI = (onSave, title) => (\
+      <Modal title=\{title\} onClose=\{() => \{ setEditing(null); setAdding(false); \}\}>\
+        <div style=\{\{ display: "flex", flexDirection: "column", gap: 16 \}\}>\
+          <div><label style=\{st.label\}>Nome Piatto</label><input style=\{st.input\} value=\{form.name\} onChange=\{e => setForm(\{ ...form, name: e.target.value \})\} placeholder="Nome del piatto" /></div>\
+          <div><label style=\{st.label\}>Descrizione</label><textarea style=\{\{ ...st.input, minHeight: 70 \}\} value=\{form.desc\} onChange=\{e => setForm(\{ ...form, desc: e.target.value \})\} placeholder="Ingredienti e descrizione" /></div>\
+          <div><label style=\{st.label\}>Prezzo (\'80)</label><input style=\{st.input\} type="number" value=\{form.price\} onChange=\{e => setForm(\{ ...form, price: e.target.value \})\} placeholder="0" /></div>\
+          <PhotoPicker current=\{form.photo\} onSelect=\{p => setForm(\{ ...form, photo: p \})\} />\
+          <div style=\{\{ display: "flex", alignItems: "center", gap: 12, marginTop: 4 \}\}>\
+            <div style=\{\{ fontSize: 12, color: "#888" \}\}>Anteprima:</div>\
+            <div style=\{st.photoBox(form.photo, 50)\}><div style=\{st.photoOverlay\} /></div>\
+            \{form.name && <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 14, fontWeight: 600 \}\}>\{form.name\} \{form.price && <span style=\{\{ color: G \}\}>\'80\{form.price\}</span>\}</div>\}\
+          </div>\
+          <button style=\{st.btn(true)\} onClick=\{onSave\}><I.Save /> Salva</button>\
+        </div>\
+      </Modal>\
+    );\
+\
+    return (\
+      <div>\
+        <div style=\{\{ background: BK, padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 \}\}>\
+          <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer", display: "flex" \}\} onClick=\{() => setAdminPage("dashboard")\}><I.Back /></button>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, color: G, flex: 1 \}\}>Gestisci Menu</div>\
+        </div>\
+        <div style=\{\{ padding: "12px 16px 0", overflowX: "auto" \}\}>\
+          <div style=\{\{ display: "flex", gap: 8, paddingBottom: 12 \}\}>\
+            \{Object.keys(menu).map(c => <button key=\{c\} style=\{st.tag(editCat === c)\} onClick=\{() => setEditCat(c)\}>\{c\}</button>)\}\
+          </div>\
+        </div>\
+        <div style=\{\{ padding: "0 16px 16px", display: "flex", flexDirection: "column", gap: 8 \}\}>\
+          \{(menu[editCat] || []).map(item => (\
+            <div key=\{item.id\} style=\{\{ ...st.card, padding: 12, display: "flex", alignItems: "center", gap: 12 \}\}>\
+              <div style=\{st.photoBox(item.photo, 50)\}><div style=\{st.photoOverlay\} /></div>\
+              <div style=\{\{ flex: 1 \}\}>\
+                <div style=\{\{ fontSize: 13, fontWeight: 600, color: BK \}\}>\{item.name\}</div>\
+                <div style=\{\{ fontSize: 12, color: G, fontWeight: 600 \}\}>\'80\{item.price\}</div>\
+              </div>\
+              <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer", padding: 8 \}\} onClick=\{() => openEdit(item)\}><I.Edit /></button>\
+              <button style=\{\{ background: "none", border: "none", color: "#E07A5F", cursor: "pointer", padding: 8 \}\} onClick=\{() => deleteItem(item.id)\}><I.Trash /></button>\
+            </div>\
+          ))\}\
+          <button style=\{\{ ...st.btn(true), marginTop: 8 \}\} onClick=\{openAdd\}><I.Plus /> Aggiungi Piatto</button>\
+        </div>\
+        \{editing && formUI(saveEdit, "Modifica Piatto")\}\
+        \{adding && formUI(saveAdd, "Nuovo Piatto")\}\
+      </div>\
+    );\
+  \};\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Gallery Edit (FULL CRUD) \u9472 \u9472 \u9472 \
+  const AdminGalEdit = () => \{\
+    const [editing, setEditing] = useState(null);\
+    const [adding, setAdding] = useState(false);\
+    const [form, setForm] = useState(\{ label: "", cat: "Piatti", gradient: photoGradients[0] \});\
+\
+    const openEdit = (item) => \{ setForm(\{ label: item.label, cat: item.cat, gradient: item.gradient \}); setEditing(item); setAdding(false); \};\
+    const openAdd = () => \{ setForm(\{ label: "", cat: "Piatti", gradient: photoGradients[0] \}); setAdding(true); setEditing(null); \};\
+\
+    const saveEdit = () => \{\
+      if (!form.label.trim()) return;\
+      setGallery(gallery.map(g => g.id === editing.id ? \{ ...g, label: form.label, cat: form.cat, gradient: form.gradient \} : g));\
+      setEditing(null);\
+    \};\
+\
+    const saveAdd = () => \{\
+      if (!form.label.trim()) return;\
+      setGallery([...gallery, \{ id: getId(), label: form.label, cat: form.cat, gradient: form.gradient \}]);\
+      setAdding(false);\
+    \};\
+\
+    const deleteItem = (id) => setGallery(gallery.filter(g => g.id !== id));\
+\
+    const formUI = (onSave, title) => (\
+      <Modal title=\{title\} onClose=\{() => \{ setEditing(null); setAdding(false); \}\}>\
+        <div style=\{\{ display: "flex", flexDirection: "column", gap: 16 \}\}>\
+          <div><label style=\{st.label\}>Titolo Foto</label><input style=\{st.input\} value=\{form.label\} onChange=\{e => setForm(\{ ...form, label: e.target.value \})\} placeholder="Titolo dell'immagine" /></div>\
+          <div><label style=\{st.label\}>Categoria</label>\
+            <div style=\{\{ display: "flex", gap: 8, flexWrap: "wrap" \}\}>\
+              \{galCats.map(c => <button key=\{c\} style=\{st.tag(form.cat === c)\} onClick=\{() => setForm(\{ ...form, cat: c \})\}>\{c\}</button>)\}\
+            </div>\
+          </div>\
+          <PhotoPicker current=\{form.gradient\} onSelect=\{p => setForm(\{ ...form, gradient: p \})\} />\
+          <div style=\{\{ display: "flex", alignItems: "center", gap: 12 \}\}>\
+            <div style=\{\{ fontSize: 12, color: "#888" \}\}>Anteprima:</div>\
+            <div style=\{\{ width: 80, height: 80, borderRadius: 4, background: form.gradient, position: "relative", overflow: "hidden" \}\}><div style=\{st.photoOverlay\} /></div>\
+            <div>\
+              <div style=\{\{ fontSize: 14, fontWeight: 600, color: BK \}\}>\{form.label || "..."\}</div>\
+              <div style=\{\{ fontSize: 11, color: G \}\}>\{form.cat\}</div>\
+            </div>\
+          </div>\
+          <button style=\{st.btn(true)\} onClick=\{onSave\}><I.Save /> Salva</button>\
+        </div>\
+      </Modal>\
+    );\
+\
+    return (\
+      <div>\
+        <div style=\{\{ background: BK, padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 \}\}>\
+          <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer", display: "flex" \}\} onClick=\{() => setAdminPage("dashboard")\}><I.Back /></button>\
+          <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, color: G, flex: 1 \}\}>Gestisci Galleria</div>\
+          <span style=\{\{ fontSize: 12, color: "#888" \}\}>\{gallery.length\} foto</span>\
+        </div>\
+        <div style=\{\{ padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 \}\}>\
+          \{gallery.map(item => (\
+            <div key=\{item.id\} style=\{\{ aspectRatio: "1", borderRadius: 4, position: "relative", overflow: "hidden" \}\}>\
+              <div style=\{\{ position: "absolute", inset: 0, background: item.gradient \}\} />\
+              <div style=\{st.photoOverlay\} />\
+              <div style=\{\{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "16px 6px 6px", background: "linear-gradient(transparent, rgba(0,0,0,0.8))" \}\}>\
+                <div style=\{\{ fontSize: 9, color: "#fff", fontWeight: 600 \}\}>\{item.label\}</div>\
+              </div>\
+              <div style=\{\{ position: "absolute", top: 4, right: 4, display: "flex", gap: 4 \}\}>\
+                <button onClick=\{() => openEdit(item)\} style=\{\{ background: "rgba(0,0,0,0.6)", border: "none", borderRadius: "50%", width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", color: G, cursor: "pointer" \}\}><I.Edit /></button>\
+                <button onClick=\{() => deleteItem(item.id)\} style=\{\{ background: "rgba(0,0,0,0.6)", border: "none", borderRadius: "50%", width: 26, height: 26, display: "flex", alignItems: "center", justifyContent: "center", color: "#E07A5F", cursor: "pointer" \}\}><I.X /></button>\
+              </div>\
+            </div>\
+          ))\}\
+          <div onClick=\{openAdd\} style=\{\{ aspectRatio: "1", borderRadius: 4, border: `2px dashed $\{BD\}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: G, gap: 4 \}\}>\
+            <I.Plus />\
+            <span style=\{\{ fontSize: 10, color: "#888" \}\}>Aggiungi</span>\
+          </div>\
+        </div>\
+        \{editing && formUI(saveEdit, "Modifica Foto")\}\
+        \{adding && formUI(saveAdd, "Nuova Foto")\}\
+      </div>\
+    );\
+  \};\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Home Edit \u9472 \u9472 \u9472 \
+  const AdminHomeEdit = () => (\
+    <div>\
+      <div style=\{\{ background: BK, padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 \}\}>\
+        <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer", display: "flex" \}\} onClick=\{() => setAdminPage("dashboard")\}><I.Back /></button>\
+        <div style=\{\{ fontFamily: "'Playfair Display','Georgia',serif", fontSize: 18, color: G \}\}>Gestisci Home</div>\
+      </div>\
+      <div style=\{\{ padding: 20, display: "flex", flexDirection: "column", gap: 20 \}\}>\
+        <div style=\{\{ ...st.card, padding: 16 \}\}>\
+          <div style=\{\{ fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 \}\}>Info Ristorante</div>\
+          <div style=\{\{ display: "flex", flexDirection: "column", gap: 12 \}\}>\
+            <div><label style=\{st.label\}>Nome Ristorante</label><input style=\{st.input\} defaultValue="AURA" /></div>\
+            <div><label style=\{st.label\}>Tagline</label><input style=\{st.input\} defaultValue="Cucina Italiana Contemporanea" /></div>\
+            <div><label style=\{st.label\}>Descrizione Filosofia</label><textarea style=\{\{ ...st.input, minHeight: 80 \}\} defaultValue="Da AURA, ogni piatto racconta una storia. Celebriamo la tradizione italiana con un tocco contemporaneo." /></div>\
+          </div>\
+        </div>\
+        <div style=\{\{ ...st.card, padding: 16 \}\}>\
+          <div style=\{\{ fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 \}\}>Foto Hero</div>\
+          <PhotoPicker current="linear-gradient(135deg, #D4A574, #C4A265)" onSelect=\{() => \{\}\} />\
+        </div>\
+        <div style=\{\{ ...st.card, padding: 16 \}\}>\
+          <div style=\{\{ fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 \}\}>Testimonianze</div>\
+          \{[\{ a: "Sofia M.", t: "Un'esperienza culinaria indimenticabile..." \}, \{ a: "Andrea R.", t: "Atmosfera magica e servizio impeccabile..." \}].map((t, i) => (\
+            <div key=\{i\} style=\{\{ display: "flex", gap: 10, alignItems: "center", padding: "10px 0", borderBottom: `1px solid $\{BD\}` \}\}>\
+              <div style=\{\{ flex: 1 \}\}>\
+                <div style=\{\{ fontSize: 12, fontWeight: 600 \}\}>\{t.a\}</div>\
+                <div style=\{\{ fontSize: 11, color: "#888" \}\}>\{t.t\}</div>\
+              </div>\
+              <button style=\{\{ background: "none", border: "none", color: G, cursor: "pointer" \}\}><I.Edit /></button>\
+              <button style=\{\{ background: "none", border: "none", color: "#E07A5F", cursor: "pointer" \}\}><I.Trash /></button>\
+            </div>\
+          ))\}\
+          <button style=\{\{ ...st.btn(false), marginTop: 12 \}\}><I.Plus /> Aggiungi Testimonianza</button>\
+        </div>\
+        <button style=\{st.btn(true)\}><I.Save /> Salva Modifiche</button>\
+      </div>\
+    </div>\
+  );\
+\
+  // \uc0\u9472 \u9472 \u9472  Admin Router \u9472 \u9472 \u9472 \
+  const AdminPage = () => \{\
+    if (!adminLogged) return <AdminLogin />;\
+    switch (adminPage) \{\
+      case "reservations": return <AdminRes />;\
+      case "menuEdit": return <AdminMenuEdit />;\
+      case "galleryEdit": return <AdminGalEdit />;\
+      case "homeEdit": return <AdminHomeEdit />;\
+      default: return <AdminDash />;\
+    \}\
+  \};\
+\
+  // \uc0\u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552  RENDER \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \u9552 \
+  const pages = \{ home: HomePage, menu: MenuPage, gallery: GalleryPage, prenota: PrenotaPage, contatti: ContattiPage, qr: QRPage, admin: AdminPage \};\
+  const PageComp = pages[page] || HomePage;\
+\
+  const navItems = [\
+    \{ id: "home", l: "Home", Ic: I.Home \},\
+    \{ id: "menu", l: "Menu", Ic: I.Menu \},\
+    \{ id: "gallery", l: "Gallery", Ic: I.Cam \},\
+    \{ id: "prenota", l: "Prenota", Ic: I.Cal \},\
+    \{ id: "contatti", l: "Contatti", Ic: I.Pin \},\
+  ];\
+\
+  return (\
+    <div style=\{\{ background: "#f0ece4", minHeight: "100vh", display: "flex", justifyContent: "center" \}\}>\
+      <div style=\{st.app\}>\
+        <div style=\{st.hdr\}>\
+          <div style=\{st.logo\} onClick=\{() => setPage("home")\}>AURA</div>\
+          <div style=\{\{ display: "flex", gap: 16, alignItems: "center" \}\}>\
+            <button style=\{\{ background: "none", border: "none", color: page === "qr" ? G : "#888", cursor: "pointer", padding: 4, display: "flex" \}\} onClick=\{() => setPage("qr")\}><I.QR /></button>\
+            <button style=\{\{ background: "none", border: "none", color: page === "admin" ? G : "#888", cursor: "pointer", padding: 4, display: "flex" \}\} onClick=\{() => \{ setPage("admin"); setAdminPage("dashboard"); \}\}><I.Gear /></button>\
+          </div>\
+        </div>\
+        <div style=\{st.content\} ref=\{scrollRef\}><PageComp /></div>\
+        <div style=\{st.nav\}>\
+          \{navItems.map((\{ id, l, Ic \}) => (\
+            <button key=\{id\} style=\{st.navBtn(page === id)\} onClick=\{() => setPage(id)\}>\
+              <Ic />\
+              <span>\{l\}</span>\
+              \{page === id && <div style=\{\{ width: 4, height: 4, borderRadius: "50%", background: G, marginTop: 2 \}\} />\}\
+            </button>\
+          ))\}\
+        </div>\
+      </div>\
+    </div>\
+  );\
+\}}
